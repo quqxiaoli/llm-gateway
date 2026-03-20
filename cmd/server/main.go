@@ -32,6 +32,8 @@ func main() {
 	defer cancel()
 	app.RouterService.StartHeartbeat(ctx)
 	app.Hub.StartGlobalSubscriber(ctx)
+	go app.RecoveryService.RecoverStaleRequests(context.Background())
+	app.Hub.StartGlobalSubscriber(ctx)
 
 	// 启动 Asynq Worker（后台 goroutine）
 	go func() {
@@ -63,6 +65,4 @@ func main() {
 	defer cancel()
 	srv.Shutdown(ctx)
 	app.AsynqServer.Shutdown()
-	app.Hub.StartGlobalSubscriber(ctx)
-	go app.RecoveryService.RecoverStaleRequests(context.Background())
 }
