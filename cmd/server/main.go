@@ -31,6 +31,7 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	app.RouterService.StartHeartbeat(ctx)
+	app.Hub.StartGlobalSubscriber(ctx)
 
 	// 启动 Asynq Worker（后台 goroutine）
 	go func() {

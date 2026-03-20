@@ -27,6 +27,7 @@ type App struct {
 	AsynqClient   *asynq.Client
 	AsynqMux      *asynq.ServeMux
 	RouterService *service.RouterService
+	Hub           *hub.Hub
 }
 
 func New(cfg *config.Config) (*App, error) {
@@ -80,6 +81,7 @@ func New(cfg *config.Config) (*App, error) {
 		cfg.LLM.APIKey,
 		cfg.LLM.Model,
 		cfg.LLM.BaseURL,
+		routerService,
 	)
 	mux := worker.NewMux(inferenceWorker)
 	_ = mux
@@ -94,6 +96,7 @@ func New(cfg *config.Config) (*App, error) {
 		AsynqClient:   asynqClient,
 		AsynqMux:      mux,
 		RouterService: routerService,
+		Hub:           h,
 	}, nil
 }
 

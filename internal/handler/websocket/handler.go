@@ -53,7 +53,6 @@ func (h *Handler) Connect(c *gin.Context) {
 	// 启动 goroutine 订阅 Redis Pub/Sub，收到 token 推给客户端
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go h.hub.Subscribe(ctx, requestID)
 
 	// 断线重连：把 Redis List 里已有的 token 补发给客户端
 	// offset 由客户端通过 query 参数传入，默认从 0 开始

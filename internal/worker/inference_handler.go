@@ -9,6 +9,7 @@ import (
 	"io"
 	"llm-gateway/internal/domain"
 	"llm-gateway/internal/infra/redis"
+	"llm-gateway/internal/service"
 	"llm-gateway/internal/tasks"
 	"log"
 	"net/http"
@@ -24,6 +25,7 @@ type InferenceHandler struct {
 	apiKey  string
 	model   string
 	baseURL string
+	router  *service.RouterService
 }
 
 func NewInferenceHandler(
@@ -32,6 +34,7 @@ func NewInferenceHandler(
 	apiKey string,
 	model string,
 	baseURL string,
+	router *service.RouterService,
 ) *InferenceHandler {
 	return &InferenceHandler{
 		state:   state,
@@ -39,6 +42,7 @@ func NewInferenceHandler(
 		apiKey:  apiKey,
 		model:   model,
 		baseURL: baseURL,
+		router:  router,
 	}
 }
 
@@ -50,6 +54,9 @@ func (h *InferenceHandler) Handle(ctx context.Context, t *asynq.Task) error {
 	if err := json.Unmarshal(t.Payload(), &payload); err != nil {
 		return fmt.Errorf("failed to unmarshal payload: %w", err)
 	}
+
+	h.router.IncrQueue()       // 任务开始，队列+1
+	defer h.router.DecrQueue() // 任务结束，队列-1
 
 	// 更新状态为 dispatched，表示任务已被 worker 接手
 	if err := h.state.SetStatus(ctx, payload.RequestID, domain.StatusDispatched); err != nil {

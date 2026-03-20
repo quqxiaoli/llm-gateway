@@ -46,3 +46,9 @@ func (r *PubSubRepository) PublishNodeStatus(ctx context.Context, status domain.
 func (r *PubSubRepository) SubscribeNodeStatus(ctx context.Context) *redis.PubSub {
 	return r.client.Subscribe(ctx, "nodes:status")
 }
+
+// PSubscribe 模式订阅，用于 Hub 全局共享订阅
+// pattern 例如 "inference:stream:*"
+func (r *PubSubRepository) PSubscribe(ctx context.Context, pattern string) *redis.PubSub {
+	return r.client.PSubscribe(ctx, pattern)
+}

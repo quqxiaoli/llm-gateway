@@ -3,6 +3,7 @@ package hub
 import (
 	"context"
 	"llm-gateway/internal/infra/redis"
+	"strings"
 	"sync"
 
 	"github.com/gorilla/websocket"
@@ -57,23 +58,31 @@ func (h *Hub) Send(requestID string, token string) {
 	}
 }
 
-// Subscribe 订阅某个请求的 token 流
-// 每个 WebSocket 连接建立后，启动一个 goroutine 监听 Redis Pub/Sub
-// 收到 token 后调用 Send 推给用户
-func (h *Hub) Subscribe(ctx context.Context, requestID string) {
-	sub := h.pubsub.Subscribe(ctx, requestID)
-	defer sub.Close()
+// StartGlobalSubscriber 启动全局订阅，Hub 级别共享一个 Redis 连接
+// 用 PSubscribe 订阅 inference:stream:* 模式，避免每个 WS 连接单独订阅
+func (h *Hub) StartGlobalSubscriber(ctx context.Context) {
+	go func() {
+		// PSubscribe 模式订阅，一个连接处理所有 requestID 的消息
+		psub := h.pubsub.PSubscribe(ctx, "inference:stream:*")
+		defer psub.Close()
 
-	ch := sub.Channel()
-	for {
-		select {
-		case msg, ok := <-ch:
-			if !ok {
+		ch := psub.Channel()
+		for {
+			select {
+			case msg, ok := <-ch:
+				if !ok {
+					return
+				}
+				// channel 格式是 inference:stream:{requestID}，提取 requestID
+				parts := strings.Split(msg.Channel, ":")
+				if len(parts) < 3 {
+					continue
+				}
+				requestID := parts[2]
+				h.Send(requestID, msg.Payload)
+			case <-ctx.Done():
 				return
 			}
-			h.Send(requestID, msg.Payload)
-		case <-ctx.Done():
-			return
 		}
-	}
+	}()
 }

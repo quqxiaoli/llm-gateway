@@ -2,8 +2,10 @@ package redis
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"llm-gateway/internal/domain"
+	"llm-gateway/internal/tasks"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -49,4 +51,44 @@ func (r *StateRepository) AppendToken(ctx context.Context, requestID string, tok
 func (r *StateRepository) GetTokensFrom(ctx context.Context, requestID string, offset int64) ([]string, error) {
 	key := fmt.Sprintf("inference:tokens:%s", requestID)
 	return r.client.LRange(ctx, key, offset, -1).Result()
+}
+
+// SavePayload 入队时保存 payload，供宕机恢复时重新投递
+func (r *StateRepository) SavePayload(ctx context.Context, requestID string, payload tasks.InferencePayload) error {
+	key := fmt.Sprintf("inference:payload:%s", requestID)
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	return r.client.Set(ctx, key, data, 24*time.Hour).Err()
+}
+
+// GetPayload 获取任务原始 payload
+func (r *StateRepository) GetPayload(ctx context.Context, requestID string) (tasks.InferencePayload, error) {
+	key := fmt.Sprintf("inference:payload:%s", requestID)
+	val, err := r.client.Get(ctx, key).Result()
+	if err != nil {
+		return tasks.InferencePayload{}, err
+	}
+	var payload tasks.InferencePayload
+	err = json.Unmarshal([]byte(val), &payload)
+	return payload, err
+}
+
+// ListByStatus 扫描指定状态的所有请求ID
+// 用 Redis Set 维护每个状态对应的 requestID 集合
+func (r *StateRepository) ListByStatus(ctx context.Context, status domain.InferenceStatus) ([]string, error) {
+	key := fmt.Sprintf("inference:index:%s", status)
+	return r.client.SMembers(ctx, key).Result()
+}
+
+// AddToStatusIndex / RemoveFromStatusIndex 维护状态索引
+func (r *StateRepository) AddToStatusIndex(ctx context.Context, requestID string, status domain.InferenceStatus) error {
+	key := fmt.Sprintf("inference:index:%s", status)
+	return r.client.SAdd(ctx, key, requestID).Err()
+}
+
+func (r *StateRepository) RemoveFromStatusIndex(ctx context.Context, requestID string, status domain.InferenceStatus) error {
+	key := fmt.Sprintf("inference:index:%s", status)
+	return r.client.SRem(ctx, key, requestID).Err()
 }
