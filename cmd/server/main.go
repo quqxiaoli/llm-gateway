@@ -63,4 +63,6 @@ func main() {
 	defer cancel()
 	srv.Shutdown(ctx)
 	app.AsynqServer.Shutdown()
+	app.Hub.StartGlobalSubscriber(ctx)
+	go app.RecoveryService.RecoverStaleRequests(context.Background())
 }

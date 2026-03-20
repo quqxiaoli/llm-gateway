@@ -22,12 +22,13 @@ import (
 )
 
 type App struct {
-	Router        *gin.Engine
-	AsynqServer   *asynq.Server
-	AsynqClient   *asynq.Client
-	AsynqMux      *asynq.ServeMux
-	RouterService *service.RouterService
-	Hub           *hub.Hub
+	Router          *gin.Engine
+	AsynqServer     *asynq.Server
+	AsynqClient     *asynq.Client
+	AsynqMux        *asynq.ServeMux
+	RouterService   *service.RouterService
+	Hub             *hub.Hub
+	RecoveryService *service.RecoveryService
 }
 
 func New(cfg *config.Config) (*App, error) {
@@ -89,14 +90,16 @@ func New(cfg *config.Config) (*App, error) {
 	// 初始化路由
 	router := gin.Default()
 	setupRoutes(router, authHandler, inferenceHandler, wsHandler, redisClient, cfg)
+	recoveryService := service.NewRecoveryService(stateRepo, asynqClient, redisClient)
 
 	return &App{
-		Router:        router,
-		AsynqServer:   asynqServer,
-		AsynqClient:   asynqClient,
-		AsynqMux:      mux,
-		RouterService: routerService,
-		Hub:           h,
+		Router:          router,
+		AsynqServer:     asynqServer,
+		AsynqClient:     asynqClient,
+		AsynqMux:        mux,
+		RouterService:   routerService,
+		Hub:             h,
+		RecoveryService: recoveryService,
 	}, nil
 }
 

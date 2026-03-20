@@ -49,28 +49,27 @@ func NewInferenceHandler(
 // Handle 是任务的入口，Asynq 调用这个函数
 // 返回 error 时 Asynq 会自动重试，重试次数由任务创建时配置
 func (h *InferenceHandler) Handle(ctx context.Context, t *asynq.Task) error {
-	// 解析任务 payload
 	var payload tasks.InferencePayload
 	if err := json.Unmarshal(t.Payload(), &payload); err != nil {
 		return fmt.Errorf("failed to unmarshal payload: %w", err)
 	}
 
-	h.router.IncrQueue()       // 任务开始，队列+1
-	defer h.router.DecrQueue() // 任务结束，队列-1
+	h.router.IncrQueue()
+	defer h.router.DecrQueue()
 
-	// 更新状态为 dispatched，表示任务已被 worker 接手
-	if err := h.state.SetStatus(ctx, payload.RequestID, domain.StatusDispatched); err != nil {
-		return err
-	}
+	h.state.RemoveFromStatusIndex(ctx, payload.RequestID, domain.StatusPending)
+	h.state.AddToStatusIndex(ctx, payload.RequestID, domain.StatusDispatched)
+	h.state.SetStatus(ctx, payload.RequestID, domain.StatusDispatched)
 
-	// 调用 LLM API 获取流式响应
 	if err := h.streamInference(ctx, payload); err != nil {
 		log.Printf("inference failed for request %s: %v", payload.RequestID, err)
-		// 推理失败，更新状态并返回 error 触发重试
+		h.state.RemoveFromStatusIndex(ctx, payload.RequestID, domain.StatusDispatched)
 		h.state.SetStatus(ctx, payload.RequestID, domain.StatusFailed)
 		return err
 	}
 
+	h.state.RemoveFromStatusIndex(ctx, payload.RequestID, domain.StatusDispatched)
+	h.state.SetStatus(ctx, payload.RequestID, domain.StatusCompleted)
 	return nil
 }
 

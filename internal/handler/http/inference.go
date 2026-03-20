@@ -5,6 +5,7 @@ import (
 	"llm-gateway/internal/infra/redis"
 	"llm-gateway/internal/service"
 	"llm-gateway/internal/tasks"
+	"log"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -50,13 +51,21 @@ func (h *InferenceHandler) Submit(c *gin.Context) {
 	// 通过路由服务选择负载最小的节点队列
 	queueName := h.router.Route(c.Request.Context(), req.Priority)
 
-	// 构造任务并入队
-	task, err := tasks.NewInferenceTaskWithQueue(tasks.InferencePayload{
+	payload := tasks.InferencePayload{
 		RequestID: requestID,
 		UserID:    userID,
 		Prompt:    req.Prompt,
 		Model:     req.Model,
-	}, queueName)
+	}
+	// 持久化 payload 供宕机恢复
+	if err := h.state.SavePayload(c.Request.Context(), requestID, payload); err != nil {
+		log.Printf("failed to save payload: %v", err)
+	}
+	h.state.AddToStatusIndex(c.Request.Context(), requestID, domain.StatusPending)
+
+	task, err := tasks.NewInferenceTaskWithQueue(payload, queueName)
+
+	// 构造任务并入队
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create task"})
 		return
