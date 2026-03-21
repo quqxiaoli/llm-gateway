@@ -3,66 +3,104 @@ package hub
 import (
 	"context"
 	"llm-gateway/internal/infra/redis"
+	"log"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/gorilla/websocket"
 )
 
-// Hub 维护 requestID → WebSocket 连接的映射表
-// 当 Redis Pub/Sub 收到 token，Hub 根据 requestID 找到连接推送
+const (
+	sendBufSize = 256              // 每个连接的发送缓冲区大小
+	sendTimeout = 10 * time.Second // 写超时，超时则断开连接
+)
+
+// client 封装 WebSocket 连接和发送缓冲 channel
+// 用 channel 实现背压：生产者写 channel，消费者从 channel 读后写 WebSocket
+type client struct {
+	conn   *websocket.Conn
+	sendCh chan string // 带缓冲的发送队列
+}
+
 type Hub struct {
-	// clients 存储 requestID → WebSocket 连接
-	// 用 sync.RWMutex 保证并发安全，多个 goroutine 同时读写这张表
-	clients map[string]*websocket.Conn
+	clients map[string]*client
 	mu      sync.RWMutex
 	pubsub  *redis.PubSubRepository
 }
 
 func NewHub(pubsub *redis.PubSubRepository) *Hub {
 	return &Hub{
-		clients: make(map[string]*websocket.Conn),
+		clients: make(map[string]*client),
 		pubsub:  pubsub,
 	}
 }
 
-// Register 注册一个新的 WebSocket 连接
-// 用户发起推理请求后，把 requestID 和连接绑定
 func (h *Hub) Register(requestID string, conn *websocket.Conn) {
+	c := &client{
+		conn:   conn,
+		sendCh: make(chan string, sendBufSize),
+	}
 	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.clients[requestID] = conn
+	h.clients[requestID] = c
+	h.mu.Unlock()
+
+	// 启动专属写 goroutine，从 sendCh 读 token 写入 WebSocket
+	go h.writePump(requestID, c)
 }
 
-// Unregister 注销连接，推理完成或用户断线时调用
 func (h *Hub) Unregister(requestID string) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
-	delete(h.clients, requestID)
+	if c, ok := h.clients[requestID]; ok {
+		close(c.sendCh) // 关闭 channel，writePump 会自动退出
+		delete(h.clients, requestID)
+	}
+	h.mu.Unlock()
 }
 
-// Send 向指定 requestID 的连接推送 token
+// Send 把 token 写入客户端的发送缓冲 channel
+// 如果 channel 满了（背压触发），暂缓 100ms 后重试一次，仍满则断开连接
 func (h *Hub) Send(requestID string, token string) {
 	h.mu.RLock()
-	conn, ok := h.clients[requestID]
+	c, ok := h.clients[requestID]
 	h.mu.RUnlock()
-
 	if !ok {
-		// 连接不存在，用户可能已断线，token 已持久化在 Redis List 等待续读
 		return
 	}
 
-	// 推送失败说明连接已断开，注销这个连接
-	if err := conn.WriteMessage(websocket.TextMessage, []byte(token)); err != nil {
-		h.Unregister(requestID)
+	select {
+	case c.sendCh <- token:
+		// 正常写入
+	default:
+		// channel 满，等待 100ms（背压控制）
+		select {
+		case c.sendCh <- token:
+		case <-time.After(100 * time.Millisecond):
+			// 仍然写不进去，客户端太慢，断开连接
+			log.Printf("backpressure: dropping connection for request %s", requestID)
+			h.Unregister(requestID)
+		}
 	}
 }
 
-// StartGlobalSubscriber 启动全局订阅，Hub 级别共享一个 Redis 连接
-// 用 PSubscribe 订阅 inference:stream:* 模式，避免每个 WS 连接单独订阅
+// writePump 专属写 goroutine，串行写 WebSocket 保证顺序
+func (h *Hub) writePump(requestID string, c *client) {
+	defer func() {
+		c.conn.Close()
+	}()
+
+	for token := range c.sendCh {
+		c.conn.SetWriteDeadline(time.Now().Add(sendTimeout))
+		if err := c.conn.WriteMessage(websocket.TextMessage, []byte(token)); err != nil {
+			h.Unregister(requestID)
+			return
+		}
+	}
+}
+
+// StartGlobalSubscriber 全局 PSubscribe，Hub 级别共享一个 Redis 订阅
 func (h *Hub) StartGlobalSubscriber(ctx context.Context) {
 	go func() {
-		// PSubscribe 模式订阅，一个连接处理所有 requestID 的消息
 		psub := h.pubsub.PSubscribe(ctx, "inference:stream:*")
 		defer psub.Close()
 
@@ -73,7 +111,6 @@ func (h *Hub) StartGlobalSubscriber(ctx context.Context) {
 				if !ok {
 					return
 				}
-				// channel 格式是 inference:stream:{requestID}，提取 requestID
 				parts := strings.Split(msg.Channel, ":")
 				if len(parts) < 3 {
 					continue
