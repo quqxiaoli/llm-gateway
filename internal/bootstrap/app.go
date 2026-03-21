@@ -29,6 +29,7 @@ type App struct {
 	RouterService   *service.RouterService
 	Hub             *hub.Hub
 	RecoveryService *service.RecoveryService
+	MonitorService  *service.MonitorService
 }
 
 func New(cfg *config.Config) (*App, error) {
@@ -65,13 +66,20 @@ func New(cfg *config.Config) (*App, error) {
 		DB:       cfg.Redis.DB,
 	})
 
+	inspector := asynq.NewInspector(asynq.RedisClientOpt{
+		Addr:     cfg.Redis.Addr,
+		Password: cfg.Redis.Password,
+		DB:       cfg.Redis.DB,
+	})
+	monitorService := service.NewMonitorService(inspector)
+
 	// 初始化节点注册和路由服务
 	nodeRegistry := infraredis.NewNodeRegistry(redisClient)
 	routerService := service.NewRouterService(nodeRegistry, asynqClient)
 
 	// 初始化 Handler，注入路由服务
 	authHandler := httphandler.NewAuthHandler(authService)
-	inferenceHandler := httphandler.NewInferenceHandler(asynqClient, stateRepo, routerService)
+	inferenceHandler := httphandler.NewInferenceHandler(asynqClient, stateRepo, routerService, monitorService)
 	wsHandler := wshandler.NewHandler(h, stateRepo)
 
 	// 初始化 Worker
@@ -100,6 +108,7 @@ func New(cfg *config.Config) (*App, error) {
 		RouterService:   routerService,
 		Hub:             h,
 		RecoveryService: recoveryService,
+		MonitorService:  monitorService,
 	}, nil
 }
 

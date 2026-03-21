@@ -34,6 +34,7 @@ func main() {
 	app.Hub.StartGlobalSubscriber(ctx)
 	go app.RecoveryService.RecoverStaleRequests(context.Background())
 	app.Hub.StartGlobalSubscriber(ctx)
+	app.MonitorService.Start(ctx)
 
 	// 启动 Asynq Worker（后台 goroutine）
 	go func() {

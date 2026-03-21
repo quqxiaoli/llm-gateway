@@ -14,18 +14,25 @@ import (
 )
 
 type InferenceHandler struct {
-	client *asynq.Client
-	state  *redis.StateRepository
-	router *service.RouterService
+	client  *asynq.Client
+	state   *redis.StateRepository
+	router  *service.RouterService
+	monitor *service.MonitorService
 }
 
-func NewInferenceHandler(client *asynq.Client, state *redis.StateRepository, router *service.RouterService) *InferenceHandler {
-	return &InferenceHandler{client: client, state: state, router: router}
+func NewInferenceHandler(client *asynq.Client, state *redis.StateRepository, router *service.RouterService, monitor *service.MonitorService) *InferenceHandler {
+	return &InferenceHandler{client: client, state: state, router: router, monitor: monitor}
 }
 
 // Submit 接收推理请求，扔进队列，立即返回 requestID
 // 客户端拿到 requestID 后建立 WebSocket 连接等待结果
 func (h *InferenceHandler) Submit(c *gin.Context) {
+	if h.monitor.IsDegraded() {
+		c.JSON(http.StatusServiceUnavailable, gin.H{
+			"error": "service degraded, queue is full, please retry later",
+		})
+		return
+	}
 	var req struct {
 		Prompt   string `json:"prompt" binding:"required"`
 		Model    string `json:"model"`
