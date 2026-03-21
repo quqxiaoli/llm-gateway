@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -53,47 +52,37 @@ func RateLimitByModel(client *redis.Client, model string, maxRPS int) gin.Handle
 	}
 }
 
-// allowRequest 令牌桶核心逻辑，用 Redis 原子操作实现
-// 每个 key 对应一个桶，存储：当前令牌数 + 上次补充时间
+var luaTokenBucket = redis.NewScript(`
+local tokens_key = KEYS[1]
+local ts_key = KEYS[2]
+local capacity = tonumber(ARGV[1])
+local refill_rate = tonumber(ARGV[2])
+local now = tonumber(ARGV[3])
+
+local tokens = tonumber(redis.call('GET', tokens_key)) or capacity
+local last_ts = tonumber(redis.call('GET', ts_key)) or now
+
+local elapsed = now - last_ts
+tokens = math.min(capacity, tokens + elapsed * refill_rate)
+
+if tokens < 1 then
+    return 0
+end
+
+tokens = tokens - 1
+redis.call('SET', tokens_key, tokens, 'EX', 600)
+redis.call('SET', ts_key, now, 'EX', 600)
+return 1
+`)
+
 func allowRequest(ctx context.Context, client *redis.Client, key string) bool {
 	now := time.Now().Unix()
-	tokensKey := key + ":tokens"
-	tsKey := key + ":ts"
-
-	// 用 pipeline 原子读取当前令牌数和上次补充时间
-	pipe := client.Pipeline()
-	tokensCmd := pipe.Get(ctx, tokensKey)
-	tsCmd := pipe.Get(ctx, tsKey)
-	pipe.Exec(ctx)
-
-	tokens := float64(bucketCapacity)
-	lastTS := now
-
-	if t, err := strconv.ParseFloat(tokensCmd.Val(), 64); err == nil {
-		tokens = t
+	result, err := luaTokenBucket.Run(ctx, client,
+		[]string{key + ":tokens", key + ":ts"},
+		bucketCapacity, refillRate, now,
+	).Int()
+	if err != nil {
+		return true // Redis 异常时放行，避免限流误杀
 	}
-	if ts, err := strconv.ParseInt(tsCmd.Val(), 10, 64); err == nil {
-		lastTS = ts
-	}
-
-	// 根据时间差补充令牌
-	elapsed := float64(now - lastTS)
-	tokens = tokens + elapsed*float64(refillRate)
-	if tokens > bucketCapacity {
-		tokens = bucketCapacity
-	}
-
-	// 消耗一个令牌
-	if tokens < 1 {
-		return false // 令牌不足，拒绝请求
-	}
-	tokens--
-
-	// 原子写回
-	pipe2 := client.Pipeline()
-	pipe2.Set(ctx, tokensKey, tokens, 10*time.Minute)
-	pipe2.Set(ctx, tsKey, now, 10*time.Minute)
-	pipe2.Exec(ctx)
-
-	return true
+	return result == 1
 }
