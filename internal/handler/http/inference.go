@@ -70,9 +70,9 @@ func (h *InferenceHandler) Submit(c *gin.Context) {
 	}
 	h.state.AddToStatusIndex(c.Request.Context(), requestID, domain.StatusPending)
 
+	// 构造任务并入队
 	task, err := tasks.NewInferenceTaskWithQueue(payload, queueName)
 
-	// 构造任务并入队
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create task"})
 		return

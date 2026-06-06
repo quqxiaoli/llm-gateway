@@ -1,0 +1,22 @@
+server:
+  port: 8080
+
+redis:
+  addr: localhost:6379
+  password: ""
+  db: 0
+
+mysql:
+  dsn: "user:password@tcp(localhost:3306)/llm_gateway?charset=utf8mb4&parseTime=True"
+
+asynq:
+  concurrency: 10
+
+jwt:
+  secret: "replace-me-with-a-long-random-string"
+
+llm:
+  api_key: "your-llm-api-key"
+  base_url: "https://api.groq.com/openai/v1"
+  model: "llama-3.1-8b-instant"
+  timeout: 60
