@@ -1,0 +1,103 @@
+<svg width="100%" viewBox="0 0 680 740" xmlns="http://www.w3.org/2000/svg" style="background:white;font-family:sans-serif;">
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</marker>
+</defs>
+
+<!-- Client -->
+<rect x="270" y="20" width="140" height="44" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="0.5"/>
+<text x="340" y="47" text-anchor="middle" font-size="14" font-weight="500" fill="#0C447C">Client 客户端</text>
+
+<!-- HTTP Handler -->
+<rect x="80" y="120" width="180" height="56" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="0.5"/>
+<text x="170" y="143" text-anchor="middle" font-size="14" font-weight="500" fill="#0C447C">HTTP Handler</text>
+<text x="170" y="163" text-anchor="middle" font-size="12" fill="#185FA5">JWT · 令牌桶限流 · 入队</text>
+
+<!-- WS Handler -->
+<rect x="420" y="120" width="180" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="510" y="143" text-anchor="middle" font-size="14" font-weight="500" fill="#085041">WS Handler</text>
+<text x="510" y="163" text-anchor="middle" font-size="12" fill="#0F6E56">心跳 · 背压控制 · 断线续传</text>
+
+<!-- Asynq Queue -->
+<rect x="40" y="240" width="260" height="56" rx="8" fill="#FAEEDA" stroke="#BA7517" stroke-width="0.5"/>
+<text x="170" y="263" text-anchor="middle" font-size="14" font-weight="500" fill="#633806">Asynq 多优先级队列</text>
+<text x="170" y="283" text-anchor="middle" font-size="12" fill="#854F0B">critical · default · low · node:hostname</text>
+
+<!-- Hub -->
+<rect x="380" y="240" width="260" height="56" rx="8" fill="#E1F5EEE" stroke="#0F6E56" stroke-width="0.5"/>
+<rect x="380" y="240" width="260" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="510" y="263" text-anchor="middle" font-size="14" font-weight="500" fill="#085041">Hub 连接管理中枢</text>
+<text x="510" y="283" text-anchor="middle" font-size="12" fill="#0F6E56">RWMutex · sendCh背压 · writePump</text>
+
+<!-- Worker -->
+<rect x="40" y="360" width="260" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.5"/>
+<text x="170" y="383" text-anchor="middle" font-size="14" font-weight="500" fill="#26215C">Asynq Worker</text>
+<text x="170" y="403" text-anchor="middle" font-size="12" fill="#534AB7">IncrQueue · 调LLM · 更新状态索引</text>
+
+<!-- LLM API -->
+<rect x="40" y="480" width="260" height="56" rx="8" fill="#FAECE7" stroke="#993C1D" stroke-width="0.5"/>
+<text x="170" y="503" text-anchor="middle" font-size="14" font-weight="500" fill="#4A1B0C">LLM API (Groq)</text>
+<text x="170" y="523" text-anchor="middle" font-size="12" fill="#993C1D">SSE流式返回 · 逐行解析data:前缀</text>
+
+<!-- Redis -->
+<rect x="380" y="450" width="260" height="110" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="510" y="475" text-anchor="middle" font-size="14" font-weight="500" fill="#085041">Redis 三个角色</text>
+<text x="510" y="497" text-anchor="middle" font-size="12" fill="#0F6E56">① Pub/Sub：跨节点广播token</text>
+<text x="510" y="515" text-anchor="middle" font-size="12" fill="#0F6E56">② List：持久化token供断线续传</text>
+<text x="510" y="533" text-anchor="middle" font-size="12" fill="#0F6E56">③ Set+Hash：状态机+索引+限流</text>
+
+<!-- RouterService -->
+<rect x="40" y="610" width="260" height="56" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+<text x="170" y="633" text-anchor="middle" font-size="14" font-weight="500" fill="#2C2C2A">RouterService</text>
+<text x="170" y="653" text-anchor="middle" font-size="12" fill="#5F5E5A">心跳上报 · 最小压力路由 · 宕机恢复</text>
+
+<!-- MonitorService -->
+<rect x="380" y="610" width="260" height="56" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+<text x="510" y="633" text-anchor="middle" font-size="14" font-weight="500" fill="#2C2C2A">MonitorService</text>
+<text x="510" y="653" text-anchor="middle" font-size="12" fill="#5F5E5A">队列深度监控 · 超阈值降级503</text>
+
+<!-- 箭头 Client → HTTP -->
+<line x1="300" y1="64" x2="200" y2="120" stroke="#185FA5" stroke-width="1" marker-end="url(#arrow)"/>
+<text x="220" y="98" text-anchor="middle" font-size="11" fill="#185FA5">① POST /inference</text>
+
+<!-- 箭头 Client → WS -->
+<line x1="380" y1="64" x2="470" y2="120" stroke="#0F6E56" stroke-width="1" marker-end="url(#arrow)"/>
+<text x="460" y="98" text-anchor="middle" font-size="11" fill="#0F6E56">② GET /ws/:id</text>
+
+<!-- 箭头 HTTP → Queue -->
+<line x1="170" y1="176" x2="170" y2="240" stroke="#BA7517" stroke-width="1" marker-end="url(#arrow)"/>
+<text x="130" y="215" text-anchor="middle" font-size="11" fill="#BA7517">③ 入队</text>
+
+<!-- 箭头 WS → Hub -->
+<line x1="510" y1="176" x2="510" y2="240" stroke="#0F6E56" stroke-width="1" marker-end="url(#arrow)"/>
+<text x="555" y="215" font-size="11" fill="#0F6E56">注册连接</text>
+
+<!-- 箭头 Queue → Worker -->
+<line x1="170" y1="296" x2="170" y2="360" stroke="#534AB7" stroke-width="1" marker-end="url(#arrow)"/>
+<text x="125" y="335" text-anchor="middle" font-size="11" fill="#534AB7">④ 消费任务</text>
+
+<!-- 箭头 Worker → LLM -->
+<line x1="170" y1="416" x2="170" y2="480" stroke="#993C1D" stroke-width="1" marker-end="url(#arrow)"/>
+<text x="120" y="455" text-anchor="middle" font-size="11" fill="#993C1D">⑤ SSE请求</text>
+
+<!-- 箭头 LLM → Redis -->
+<line x1="300" y1="508" x2="380" y2="508" stroke="#0F6E56" stroke-width="1" marker-end="url(#arrow)"/>
+<text x="340" y="498" text-anchor="middle" font-size="11" fill="#0F6E56">⑥ 每个token</text>
+
+<!-- 箭头 Redis → Hub (Pub/Sub) -->
+<line x1="510" y1="450" x2="510" y2="296" stroke="#0F6E56" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="558" y="375" font-size="11" fill="#0F6E56">⑦ PSubscribe广播</text>
+
+<!-- 箭头 Hub → Client -->
+<line x1="480" y1="240" x2="400" y2="64" stroke="#0F6E56" stroke-width="1" marker-end="url(#arrow)"/>
+<text x="462" y="155" font-size="11" fill="#0F6E56">⑧ WS推送token</text>
+
+<!-- RouterService虚线 -->
+<line x1="170" y1="416" x2="170" y2="680" stroke="#888780" stroke-width="0.5" stroke-dasharray="4 3"/>
+<line x1="170" y1="680" x2="40" y2="680" stroke="#888780" stroke-width="0.5" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+
+<!-- MonitorService虚线 -->
+<line x1="300" y1="268" x2="380" y2="628" stroke="#888780" stroke-width="0.5" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+
+</svg>
